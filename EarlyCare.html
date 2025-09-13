@@ -1,0 +1,198 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>EarlyCare - Prototype</title>
+  <style>
+    body{font-family:Arial,Helvetica,sans-serif;background:#f4f7fb;color:#111;margin:0;padding:20px;}
+    .container{max-width:900px;margin:20px auto;background:white;padding:20px;border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,0.08);}
+    h1{margin-top:0;font-size:24px}
+    .grid{display:flex;gap:12px;flex-wrap:wrap}
+    .card{flex:1 1 260px;padding:14px;border-radius:8px;background:#fafbfd;border:1px solid #e6eef7;}
+    label{display:block;font-weight:600;margin-bottom:6px;font-size:13px}
+    input[type=number]{width:100%;padding:8px;border-radius:6px;border:1px solid #d7e4f5}
+    button{padding:10px 14px;border:0;border-radius:8px;background:#0b76ef;color:white;font-weight:700;cursor:pointer}
+    .small{font-size:13px;color:#444}
+    .result{margin-top:16px;padding:14px;border-radius:8px;background:#fff7e6;border:1px solid #ffecb8}
+    .score{font-size:34px;font-weight:800}
+    .history{margin-top:12px;max-height:160px;overflow:auto;border-top:1px dashed #eee;padding-top:8px}
+    .badge{display:inline-block;padding:6px 10px;border-radius:20px;color:white;font-weight:700}
+    .green{background:#28a745} .yellow{background:#ffc107;color:#333} .red{background:#dc3545}
+    .muted{color:#666;font-size:13px}
+    .footer{margin-top:18px;font-size:13px;color:#666}
+    .row{display:flex;gap:10px}
+    .col{flex:1}
+    .linkbtn{background:#6c63ff}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>EarlyCare — Prototype</h1>
+    <p class="small">Demo prototype: manual data entry → risk score → preventive suggestions. Data saved locally (browser).</p>
+
+    <div class="grid">
+      <div class="card">
+        <label>Heart Rate (bpm)</label>
+        <input id="hr" type="number" min="30" max="220" placeholder="e.g. 72" />
+        <label style="margin-top:8px">SpO₂ (%)</label>
+        <input id="spo2" type="number" min="50" max="100" placeholder="e.g. 97" />
+        <label style="margin-top:8px">Temperature (°C)</label>
+        <input id="temp" type="number" step="0.1" min="30" max="45" placeholder="e.g. 36.6" />
+        <label style="margin-top:8px">Random Blood Glucose (mg/dL)</label>
+        <input id="gluc" type="number" min="20" max="600" placeholder="e.g. 120" />
+        <div style="margin-top:12px">
+          <button id="compute">Compute Risk Score</button>
+          <button id="save" style="margin-left:8px;background:#20c997">Save Reading</button>
+        </div>
+        <div class="history" id="history"></div>
+      </div>
+
+      <div class="card">
+        <div id="output">
+          <div class="result" id="resultBox" style="display:none">
+            <div style="display:flex;align-items:center;justify-content:space-between">
+              <div>
+                <div class="muted">Health Risk Score</div>
+                <div class="score" id="scoreVal">0</div>
+              </div>
+              <div id="riskBadge" class="badge green">SAFE</div>
+            </div>
+            <div style="margin-top:10px" id="advice">
+              <strong>Suggestions:</strong>
+              <ul id="adviceList"></ul>
+            </div>
+          </div>
+          <div id="noData" class="muted">Enter vitals and click "Compute Risk Score" to see results.</div>
+        </div>
+
+        <div style="margin-top:16px">
+          <label class="muted">Telemedicine</label>
+          <div class="row" style="margin-top:6px">
+            <button class="col" id="consult">Request Teleconsult (mock)</button>
+            <button class="col linkbtn" id="smsNotify">Send SMS Alert (mock)</button>
+          </div>
+          <p class="muted" style="margin-top:8px">These actions are simulated for the hackathon demo.</p>
+        </div>
+
+        <div class="footer">
+          <div><strong>Offline-first:</strong> data is stored in your browser (localStorage).</div>
+          <div style="margin-top:6px"><strong>AI in prototype:</strong> rule-based scoring + simple anomaly checks. Replace with ML model later.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+// Utility: get element
+const $ = id => document.getElementById(id);
+
+// Load history from localStorage
+function loadHistory(){
+  const raw = localStorage.getItem('hg_history');
+  const arr = raw ? JSON.parse(raw) : [];
+  const historyEl = $('history');
+  historyEl.innerHTML = '';
+  if(arr.length===0){ historyEl.innerHTML = '<div class="muted">No saved readings yet.</div>'; return; }
+  arr.slice().reverse().forEach(r=>{
+    const d = document.createElement('div');
+    d.style.padding='8px'; d.style.borderBottom='1px solid #eee';
+    d.innerHTML = `<div style="font-weight:700">${r.date}</div>
+                   <div class="muted">HR: ${r.hr} bpm · SpO₂: ${r.spo2}% · Temp: ${r.temp}°C · Gluc: ${r.gluc} mg/dL</div>`;
+    historyEl.appendChild(d);
+  });
+}
+
+// Simple rule-based scoring function (demo only)
+function computeScore(hr, spo2, temp, gluc){
+  // Start at 100 (perfect)
+  let score = 100;
+  // Heart rate: ideal resting 60-100
+  if(hr<50) score -= 15;
+  else if(hr<60) score -= 5;
+  else if(hr>100 && hr<=120) score -= 10;
+  else if(hr>120) score -= 25;
+
+  // SpO2: normal 95-100
+  if(spo2<90) score -= 35;
+  else if(spo2<94) score -= 15;
+  else if(spo2<95) score -= 5;
+
+  // Temperature: normal ~36.1-37.2
+  if(temp>38) score -= 25;
+  else if(temp>37.5) score -= 10;
+  else if(temp<35) score -= 10;
+
+  // Glucose (random): normal <140 mg/dL
+  if(gluc>=200) score -= 30;
+  else if(gluc>=140) score -= 12;
+
+  // Bound
+  if(score<0) score=0;
+  if(score>100) score=100;
+  return Math.round(score);
+}
+
+function generateAdvice(hr, spo2, temp, gluc){
+  const adv = [];
+  if(spo2<94) adv.push('Low SpO₂ — consider immediate assessment and oxygen check.');
+  if(hr>120) adv.push('Very high heart rate — rest and consult a doctor.');
+  if(temp>=38) adv.push('Fever detected — monitor and consider testing for infection.');
+  if(gluc>=200) adv.push('High blood glucose — seek diabetes care and repeat test.');
+  if(adv.length===0) adv.push('Vitals within acceptable range — maintain healthy habits (sleep, hydration, activity).');
+  return adv;
+}
+
+// UI update
+function showResult(score, adv){
+  $('noData').style.display='none';
+  $('resultBox').style.display='block';
+  $('scoreVal').innerText = score;
+  const badge = $('riskBadge');
+  badge.className = 'badge';
+  if(score>=80){ badge.classList.add('green'); badge.innerText='SAFE'; }
+  else if(score>=50){ badge.classList.add('yellow'); badge.innerText='CAUTION'; }
+  else { badge.classList.add('red'); badge.innerText='CRITICAL'; }
+  const advList = $('adviceList');
+  advList.innerHTML = '';
+  adv.forEach(a=>{ const li = document.createElement('li'); li.innerText=a; advList.appendChild(li); });
+}
+
+// Events
+$('compute').addEventListener('click', ()=>{
+  const hr = Number($('hr').value) || 0;
+  const spo2 = Number($('spo2').value) || 0;
+  const temp = Number($('temp').value) || 0;
+  const gluc = Number($('gluc').value) || 0;
+  if(!hr && !spo2 && !temp && !gluc){ alert('Please enter at least one reading.'); return; }
+  const score = computeScore(hr, spo2, temp, gluc);
+  const adv = generateAdvice(hr, spo2, temp, gluc);
+  showResult(score, adv);
+});
+
+$('save').addEventListener('click', ()=>{
+  const hr = Number($('hr').value) || '-';
+  const spo2 = Number($('spo2').value) || '-';
+  const temp = Number($('temp').value) || '-';
+  const gluc = Number($('gluc').value) || '-';
+  const arr = localStorage.getItem('hg_history') ? JSON.parse(localStorage.getItem('hg_history')) : [];
+  arr.push({date: new Date().toLocaleString(), hr, spo2, temp, gluc});
+  localStorage.setItem('hg_history', JSON.stringify(arr));
+  loadHistory();
+  alert('Reading saved locally.');
+});
+
+$('consult').addEventListener('click', ()=>{
+  alert('Teleconsult request simulated. In a real app this would call a telemedicine API and notify a doctor or health worker.');
+});
+
+$('smsNotify').addEventListener('click', ()=>{
+  alert('SMS alert simulated. In a real app this would send an SMS via provider like Twilio for low-connectivity zones.');
+});
+
+// Initialize
+loadHistory();
+</script>
+</body>
+</html>
